@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#185FA5">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Docházka">
+<link rel="manifest" href="manifest.json">
+<title>Docházka & Zakázky</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --blue: #185FA5;
+    --blue-dark: #0C447C;
+    --green: #0F6E56;
+    --green-dark: #085041;
+    --red: #E24B4A;
+    --bg: #F5F7FA;
+    --card: #FFFFFF;
+    --border: #E2E8F0;
+    --text: #1A202C;
+    --text2: #718096;
+    --radius: 12px;
+    --shadow: 0 2px 8px rgba(0,0,0,0.08);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+  .header { background: var(--blue); color: white; padding: 1rem 1.25rem 1rem; display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 10; box-shadow: 0 2px 8px rgba(24,95,165,0.3); }
+  .header h1 { font-size: 18px; font-weight: 600; }
+  .header .sub { font-size: 12px; opacity: 0.8; }
+  .header-icon { width: 36px; height: 36px; background: rgba(255,255,255,0.2); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+  .tabs { display: flex; background: var(--card); border-bottom: 1px solid var(--border); position: sticky; top: 60px; z-index: 9; }
+  .tab { flex: 1; padding: 12px 0; text-align: center; font-size: 13px; font-weight: 500; color: var(--text2); cursor: pointer; border-bottom: 2px solid transparent; transition: all .2s; }
+  .tab.active { color: var(--blue); border-color: var(--blue); }
+  .page { display: none; padding: 1rem; }
+  .page.active { display: block; }
+  .card { background: var(--card); border-radius: var(--radius); padding: 1.1rem; margin-bottom: 1rem; box-shadow: var(--shadow); border: 1px solid var(--border); }
+  .card-title { font-size: 15px; font-weight: 600; color: var(--text); margin-bottom: 1rem; }
+  .form-group { margin-bottom: 12px; }
+  label { display: block; font-size: 13px; font-weight: 500; color: var(--text2); margin-bottom: 5px; }
+  input, textarea, select { width: 100%; font-family: inherit; font-size: 16px; background: var(--bg); border: 1.5px solid var(--border); border-radius: 8px; padding: 10px 12px; color: var(--text); -webkit-appearance: none; }
+  input:focus, textarea:focus { outline: none; border-color: var(--blue); background: white; }
+  textarea { resize: none; height: 70px; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .btn { width: 100%; padding: 13px; border: none; border-radius: 10px; font-size: 16px; font-weight: 600; cursor: pointer; transition: background .15s; }
+  .btn-primary { background: var(--blue); color: white; }
+  .btn-primary:active { background: var(--blue-dark); }
+  .btn-export { background: var(--green); color: white; }
+  .btn-export:active { background: var(--green-dark); }
+  .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #2D3748; color: white; padding: 10px 20px; border-radius: 999px; font-size: 14px; opacity: 0; transition: opacity .3s; z-index: 999; white-space: nowrap; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  .entry { background: var(--card); border-radius: 10px; padding: 12px 14px; margin-bottom: 8px; box-shadow: var(--shadow); border: 1px solid var(--border); display: flex; align-items: flex-start; gap: 10px; }
+  .entry-left { flex: 1; min-width: 0; }
+  .entry-date { font-size: 12px; color: var(--text2); margin-bottom: 2px; }
+  .entry-zakaz { font-size: 15px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .entry-note { font-size: 12px; color: var(--text2); margin-top: 2px; }
+  .entry-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  .entry-km { font-size: 14px; font-weight: 700; color: var(--blue); }
+  .btn-del { background: none; border: none; cursor: pointer; color: var(--text2); font-size: 18px; padding: 2px; line-height: 1; }
+  .btn-del:active { color: var(--red); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 1rem; }
+  .stat { background: var(--card); border-radius: 10px; padding: 12px 8px; text-align: center; box-shadow: var(--shadow); border: 1px solid var(--border); }
+  .stat-val { font-size: 20px; font-weight: 700; color: var(--blue); }
+  .stat-lbl { font-size: 11px; color: var(--text2); margin-top: 2px; }
+  .empty { text-align: center; padding: 2.5rem 1rem; color: var(--text2); font-size: 14px; }
+  .empty-icon { font-size: 48px; margin-bottom: 8px; }
+  .section-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--text2); margin-bottom: 8px; padding-left: 2px; }
+  /* Settings */
+  .settings-row { display: flex; align-items: center; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .settings-row:last-child { border-bottom: none; }
+  .settings-label { font-size: 14px; color: var(--text); }
+  .settings-val { font-size: 13px; color: var(--text2); max-width: 180px; text-align: right; }
+  .install-hint { background: #EBF4FF; border: 1px solid #BEE3F8; border-radius: 10px; padding: 12px 14px; font-size: 13px; color: #2B6CB0; margin-bottom: 1rem; line-height: 1.5; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-icon">📋</div>
+  <div>
+    <div class="header h1" style="font-size:18px;font-weight:600;color:white">Docházka & Zakázky</div>
+    <div class="sub">Evidence pro fakturaci</div>
+  </div>
+</div>
+
+<div class="tabs">
+  <div class="tab active" onclick="showTab('pridat')">➕ Přidat</div>
+  <div class="tab" onclick="showTab('zaznamy')">📋 Záznamy</div>
+  <div class="tab" onclick="showTab('export')">📥 Export</div>
+  <div class="tab" onclick="showTab('nastaveni')">⚙️ Nastavení</div>
+</div>
+
+<!-- TAB: PŘIDAT -->
+<div class="page active" id="tab-pridat">
+  <div class="card">
+    <div class="card-title">Nový záznam</div>
+    <div class="row2">
+      <div class="form-group">
+        <label>Datum</label>
+        <input type="date" id="inp-datum">
+      </div>
+      <div class="form-group">
+        <label>Počet km</label>
+        <input type="number" id="inp-km" placeholder="224" min="0" inputmode="numeric">
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Zakázka / projekt</label>
+      <input type="text" id="inp-zakaz" placeholder="Název zakázky">
+    </div>
+    <div class="form-group">
+      <label>Poznámka (volitelně)</label>
+      <textarea id="inp-pozn" placeholder="Např. drážek, příjezd..."></textarea>
+    </div>
+    <button class="btn btn-primary" onclick="pridatZaznam()">✓ Přidat záznam</button>
+  </div>
+</div>
+
+<!-- TAB: ZÁZNAMY -->
+<div class="page" id="tab-zaznamy">
+  <div class="stats">
+    <div class="stat"><div class="stat-val" id="st-pocet">0</div><div class="stat-lbl">Záznamy</div></div>
+    <div class="stat"><div class="stat-val" id="st-km">0</div><div class="stat-lbl">Celkem km</div></div>
+    <div class="stat"><div class="stat-val" id="st-zakaz">0</div><div class="stat-lbl">Zakázek</div></div>
+  </div>
+  <div id="seznam"></div>
+</div>
+
+<!-- TAB: EXPORT -->
+<div class="page" id="tab-export">
+  <div class="card">
+    <div class="card-title">Export — Soupis provedených prací</div>
+    <p style="font-size:13px;color:#718096;margin-bottom:14px;">Export vytvoří Excel ve formátu Soupisu provedených prací — podklad pro fakturaci.</p>
+    <div class="form-group">
+      <label>Měsíc exportu</label>
+      <input type="month" id="exp-mesic">
+    </div>
+    <div class="form-group">
+      <label>Název zakázky pro záhlaví (volitelně)</label>
+      <input type="text" id="exp-zakaz" placeholder="Automaticky z dat">
+    </div>
+    <button class="btn btn-export" onclick="exportExcel()">⬇ Stáhnout Soupis (.xlsx)</button>
+  </div>
+  <div class="card">
+    <div class="card-title">Co obsahuje export?</div>
+    <p style="font-size:13px;color:#718096;line-height:1.6;">
+      ✅ Záhlaví: Jiří Šťastný, Jistebsko 115, 46821, Pěnčín<br>
+      ✅ Každý den = řádek pro <strong>den</strong> + řádek pro <strong>km</strong><br>
+      ✅ Vzorce (počet × sazba) automaticky<br>
+      ✅ Celkový součet za období<br>
+      ✅ Řádky pro podpis (Za zhotovitele / Za objednatele)
+    </p>
+  </div>
+</div>
+
+<!-- TAB: NASTAVENÍ -->
+<div class="page" id="tab-nastaveni">
+  <div class="install-hint">
+    📱 <strong>Instalace na Android:</strong> Otevři tuto stránku v Chrome, klepni na ⋮ menu a zvol <em>„Přidat na plochu"</em>. Aplikace pak funguje jako normální appka bez prohlížeče.
+  </div>
+  <div class="card">
+    <div class="card-title">Nastavení sazeb</div>
+    <div class="form-group">
+      <label>Sazba za den (Kč)</label>
+      <input type="number" id="set-sazba-den" value="3100" inputmode="numeric" onchange="ulozNastaveni()">
+    </div>
+    <div class="form-group">
+      <label>Sazba za km (Kč)</label>
+      <input type="number" id="set-sazba-km" value="6" inputmode="numeric" onchange="ulozNastaveni()">
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-title">Údaje zhotovitele</div>
+    <div class="form-group">
+      <label>Jméno / firma</label>
+      <input type="text" id="set-jmeno" placeholder="Jiří Šťastný" onchange="ulozNastaveni()">
+    </div>
+    <div class="form-group">
+      <label>Adresa</label>
+      <input type="text" id="set-adresa" placeholder="Jistebsko 115, 46821, Pěnčín" onchange="ulozNastaveni()">
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-title" style="color:#E24B4A">Smazat data</div>
+    <p style="font-size:13px;color:#718096;margin-bottom:12px;">Trvale smaže všechny záznamy.</p>
+    <button class="btn" style="background:#FFF5F5;color:#E24B4A;border:1px solid #FED7D7;" onclick="smazatVse()">🗑 Smazat všechny záznamy</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ---- State ----
+let zaznamy = JSON.parse(localStorage.getItem('dochazka_v2') || '[]');
+let nastaveni = JSON.parse(localStorage.getItem('dochazka_nastaveni') || '{}');
+
+// defaults
+nastaveni = Object.assign({ sazbaDen: 3100, sazbaKm: 6, jmeno: 'Jiří Šťastný', adresa: 'Jistebsko 115, 46821, Pěnčín' }, nastaveni);
+
+function uloz() { localStorage.setItem('dochazka_v2', JSON.stringify(zaznamy)); }
+function ulozNastaveni() {
+  nastaveni.sazbaDen = parseInt(document.getElementById('set-sazba-den').value) || 3100;
+  nastaveni.sazbaKm = parseInt(document.getElementById('set-sazba-km').value) || 6;
+  nastaveni.jmeno = document.getElementById('set-jmeno').value;
+  nastaveni.adresa = document.getElementById('set-adresa').value;
+  localStorage.setItem('dochazka_nastaveni', JSON.stringify(nastaveni));
+  toast('Nastavení uloženo');
+}
+
+function initNastaveni() {
+  document.getElementById('set-sazba-den').value = nastaveni.sazbaDen;
+  document.getElementById('set-sazba-km').value = nastaveni.sazbaKm;
+  document.getElementById('set-jmeno').value = nastaveni.jmeno;
+  document.getElementById('set-adresa').value = nastaveni.adresa;
+}
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2500);
+}
+
+// ---- Tabs ----
+function showTab(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  event.currentTarget.classList.add('active');
+  if (name === 'zaznamy') renderSeznam();
+}
+
+// ---- Přidat záznam ----
+function pridatZaznam() {
+  const datum = document.getElementById('inp-datum').value;
+  const km = parseInt(document.getElementById('inp-km').value) || 0;
+  const zakaz = document.getElementById('inp-zakaz').value.trim();
+  const pozn = document.getElementById('inp-pozn').value.trim();
+  if (!datum) { toast('⚠ Zadej datum'); return; }
+  if (!zakaz) { toast('⚠ Zadej název zakázky'); return; }
+  zaznamy.push({ id: Date.now(), datum, km, zakaz, pozn });
+  uloz();
+  document.getElementById('inp-km').value = '';
+  document.getElementById('inp-zakaz').value = '';
+  document.getElementById('inp-pozn').value = '';
+  toast('✓ Záznam přidán');
+}
+
+// ---- Render seznam ----
+function formatDatum(d) {
+  if (!d) return '';
+  const [y, m, day] = d.split('-');
+  const dn = ['Ne','Po','Út','St','Čt','Pá','So'];
+  const dw = new Date(d).getDay();
+  return `${day}.${m}.${y} (${dn[dw]})`;
+}
+
+function renderSeznam() {
+  const el = document.getElementById('seznam');
+  document.getElementById('st-pocet').textContent = zaznamy.length;
+  const sumKm = zaznamy.reduce((s, z) => s + (z.km || 0), 0);
+  document.getElementById('st-km').textContent = sumKm;
+  const uniq = new Set(zaznamy.map(z => z.zakaz)).size;
+  document.getElementById('st-zakaz').textContent = uniq;
+
+  if (!zaznamy.length) {
+    el.innerHTML = '<div class="empty"><div class="empty-icon">📭</div>Žádné záznamy.<br>Přidej první záznam na záložce ➕</div>';
+    return;
+  }
+  const sorted = [...zaznamy].sort((a, b) => b.datum.localeCompare(a.datum));
+  el.innerHTML = sorted.map(z => `
+    <div class="entry">
+      <div class="entry-left">
+        <div class="entry-date">${formatDatum(z.datum)}</div>
+        <div class="entry-zakaz">${z.zakaz}</div>
+        ${z.pozn ? `<div class="entry-note">💬 ${z.pozn}</div>` : ''}
+      </div>
+      <div class="entry-right">
+        <div class="entry-km">${z.km} km</div>
+        <button class="btn-del" onclick="smazatZaznam(${z.id})">🗑</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function smazatZaznam(id) {
+  if (!confirm('Smazat tento záznam?')) return;
+  zaznamy = zaznamy.filter(z => z.id !== id);
+  uloz();
+  renderSeznam();
+}
+
+function smazatVse() {
+  if (!confirm('Opravdu smazat VŠECHNY záznamy? Tato akce je nevratná.')) return;
+  zaznamy = [];
+  uloz();
+  renderSeznam();
+  toast('Všechny záznamy smazány');
+}
+
+// ---- Export Excel ----
+function datumCZ(d) {
+  const [y, m, day] = d.split('-');
+  return `${day}.${m}.${y}`;
+}
+
+function prvniDen(mesicStr) {
+  return mesicStr + '-01';
+}
+function posledniDen(mesicStr) {
+  const [y, m] = mesicStr.split('-').map(Number);
+  return new Date(y, m, 0).getDate();
+}
+
+function exportExcel() {
+  const mesic = document.getElementById('exp-mesic').value;
+  if (!mesic) { toast('⚠ Vyber měsíc'); return; }
+  const filtr = zaznamy.filter(z => z.datum && z.datum.startsWith(mesic));
+  if (!filtr.length) { toast('⚠ Žádné záznamy pro tento měsíc'); return; }
+
+  const sorted = [...filtr].sort((a, b) => a.datum.localeCompare(b.datum));
+  const [rok, mes] = mesic.split('-');
+  const posDen = posledniDen(mesic);
+  const mesicLabel = `01.${mes}.${rok}-${posDen}.${mes}.${rok}`;
+  const jmeno = nastaveni.jmeno || 'Jiří Šťastný';
+  const adresa = nastaveni.adresa || 'Jistebsko 115, 46821, Pěnčín';
+  const sazbaDen = nastaveni.sazbaDen || 3100;
+  const sazbaKm = nastaveni.sazbaKm || 6;
+  const zakTitle = document.getElementById('exp-zakaz').value.trim() || (sorted[0]?.zakaz || '');
+
+  const wb = XLSX.utils.book_new();
+  const ws = {};
+
+  // Helper: set cell
+  const sc = (addr, v, s) => {
+    ws[addr] = { v, t: typeof v === 'number' ? 'n' : 's', s: s || {} };
+  };
+
+  // Styles (SheetJS Community limited styles — basic)
+  const hdr = { font: { bold: true, sz: 10 }, alignment: { horizontal: 'center', wrapText: true } };
+  const bold14 = { font: { bold: true, sz: 14 } };
+  const boldYellow = { font: { bold: true, sz: 14 }, fill: { fgColor: { rgb: 'FFFF00' }, patternType: 'solid' } };
+  const bold26center = { font: { bold: true, sz: 26 }, alignment: { horizontal: 'center' } };
+  const rightFmt = { alignment: { horizontal: 'right' } };
+  const boldRight = { font: { bold: true }, alignment: { horizontal: 'right' } };
+
+  // Row 1: title merged A1:G1
+  sc('A1', 'SOUPIS PROVEDENÝCH PRACÍ', bold26center);
+
+  // Row 2
+  sc('C2', 'Zhotovitel:', { font: { bold: true, sz: 11 }, alignment: { horizontal: 'center' } });
+  sc('F2', 'Objednatel:', { font: { bold: true, sz: 11 }, alignment: { horizontal: 'center' } });
+
+  // Row 3
+  sc('A3', `Název firmy: ${jmeno}`, {});
+
+  // Row 4
+  sc('A4', adresa, {});
+  sc('D4', 'Sídlo:', {});
+
+  // Row 5
+  sc('A5', 'Za zhotovitele:', {});
+  sc('D5', 'Kontaktní adresa:', {});
+
+  // Row 6
+  sc('D6', 'Vedoucí zakázky:', {});
+
+  // Row 7
+  sc('A7', 'za období:', bold14);
+  sc('C7', mesicLabel, boldYellow);
+
+  // Row 8
+  sc('A8', 'dle objednávky č.:', bold14);
+
+  // Row 9
+  sc('A9', 'název zakázky/číslo zakázky:', bold14);
+  if (zakTitle) sc('C9', zakTitle, bold14);
+
+  // Row 10: headers
+  sc('A10', 'DATUM', hdr);
+  sc('B10', 'POLOŽKA', hdr);
+  sc('C10', 'POZNÁMKA', hdr);
+  sc('D10', 'MĚRNÁ JEDNOTKA (hod, den, km)', hdr);
+  sc('E10', 'POČET', hdr);
+  sc('F10', 'SAZBA/MJ', hdr);
+  sc('G10', 'CELKEM', hdr);
+
+  // Data rows
+  let row = 11;
+  const firstDataRow = row;
+  for (const z of sorted) {
+    const [y, m, d] = z.datum.split('-');
+    // Den row
+    ws[`A${row}`] = { v: datumCZ(z.datum), t: 's' };
+    ws[`B${row}`] = { v: z.zakaz, t: 's' };
+    if (z.pozn) ws[`C${row}`] = { v: z.pozn, t: 's' };
+    ws[`D${row}`] = { v: 'den', t: 's' };
+    ws[`E${row}`] = { v: 1, t: 'n' };
+    ws[`F${row}`] = { v: sazbaDen, t: 'n', s: rightFmt };
+    ws[`G${row}`] = { f: `E${row}*F${row}`, t: 'n', s: rightFmt };
+    row++;
+    // Km row
+    ws[`D${row}`] = { v: 'km', t: 's' };
+    ws[`E${row}`] = { v: z.km, t: 'n' };
+    ws[`F${row}`] = { v: sazbaKm, t: 'n', s: rightFmt };
+    ws[`G${row}`] = { f: `E${row}*F${row}`, t: 'n', s: rightFmt };
+    row++;
+  }
+
+  // Fill empty rows to row 42
+  while (row <= 42) { row++; }
+
+  // Celkem row 43
+  const celkemRow = 43;
+  ws[`A${celkemRow}`] = { v: 'Celkem za období', t: 's', s: { font: { bold: true } } };
+  ws[`G${celkemRow}`] = { f: `SUM(G11:G42)`, t: 'n', s: boldRight };
+
+  // Signature rows
+  ws['A46'] = { v: 'Za zhotovitele:', t: 's' };
+  ws['D46'] = { v: 'Za objednatele:', t: 's' };
+  ws['A47'] = { v: 'Dne:', t: 's' };
+  ws['D47'] = { v: 'Dne:', t: 's' };
+
+  ws['!ref'] = `A1:G47`;
+
+  // Merges
+  ws['!merges'] = [
+    { s: { r: 0, c: 0 }, e: { r: 0, c: 6 } },   // A1:G1
+    { s: { r: 1, c: 0 }, e: { r: 1, c: 1 } },   // A2:B2
+    { s: { r: 2, c: 0 }, e: { r: 2, c: 1 } },
+    { s: { r: 3, c: 0 }, e: { r: 3, c: 1 } },
+    { s: { r: 4, c: 0 }, e: { r: 4, c: 1 } },
+    { s: { r: 5, c: 0 }, e: { r: 5, c: 1 } },
+    { s: { r: 6, c: 0 }, e: { r: 6, c: 1 } },
+    { s: { r: 7, c: 0 }, e: { r: 7, c: 1 } },
+    { s: { r: 8, c: 0 }, e: { r: 8, c: 1 } },
+    { s: { r: 1, c: 3 }, e: { r: 1, c: 4 } },
+    { s: { r: 2, c: 3 }, e: { r: 2, c: 4 } },
+    { s: { r: 3, c: 3 }, e: { r: 3, c: 4 } },
+    { s: { r: 4, c: 3 }, e: { r: 4, c: 4 } },
+    { s: { r: 5, c: 3 }, e: { r: 5, c: 4 } },
+    { s: { r: 1, c: 5 }, e: { r: 1, c: 6 } },
+    { s: { r: 2, c: 5 }, e: { r: 2, c: 6 } },
+    { s: { r: 3, c: 5 }, e: { r: 3, c: 6 } },
+    { s: { r: 4, c: 5 }, e: { r: 4, c: 6 } },
+    { s: { r: 5, c: 5 }, e: { r: 5, c: 6 } },
+    { s: { r: 6, c: 2 }, e: { r: 6, c: 6 } },
+    { s: { r: 7, c: 2 }, e: { r: 7, c: 6 } },
+    { s: { r: 8, c: 2 }, e: { r: 8, c: 6 } },
+    { s: { r: 42, c: 0 }, e: { r: 42, c: 5 } }, // A43:F43
+  ];
+
+  // Column widths
+  ws['!cols'] = [
+    { wch: 14 }, { wch: 36 }, { wch: 37 },
+    { wch: 20 }, { wch: 14 }, { wch: 14 }, { wch: 24 }
+  ];
+
+  XLSX.utils.book_append_sheet(wb, ws, `${mes}-${rok}`);
+  XLSX.writeFile(wb, `Soupis_${mesic}.xlsx`);
+  toast('✓ Soupis stažen!');
+}
+
+// ---- Init ----
+const dnes = new Date().toISOString().split('T')[0];
+document.getElementById('inp-datum').value = dnes;
+document.getElementById('exp-mesic').value = dnes.substring(0, 7);
+initNastaveni();
+renderSeznam();
+
+// PWA service worker
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
